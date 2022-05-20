@@ -2587,9 +2587,12 @@ char *utf8_to_local_string(utf8_string, escape_all)
   ZCONST char *utf8_string;
   int escape_all;
 {
+  char *loc = NULL;
   zwchar *wide = utf8_to_wide_string(utf8_string);
-  char *loc = wide_to_local_string(wide, escape_all);
-  free(wide);
+  if (wide != NULL) {
+    loc = wide_to_local_string(wide, escape_all);
+    free(wide);
+  }
   return loc;
 }
 
