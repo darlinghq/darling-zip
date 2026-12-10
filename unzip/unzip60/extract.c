@@ -689,7 +689,7 @@ int extract_or_test_files(__G)    /* return PK-type error code */
                     ndirs_fail++;
                     Info(slide, 0x201, ((char *)slide,
                       LoadFarString(DirlistSetAttrFailed), d->fn));
-                    if (!error_in_archive)
+                    if (error > error_in_archive)
                         error_in_archive = error;
                 }
                 free(d);
