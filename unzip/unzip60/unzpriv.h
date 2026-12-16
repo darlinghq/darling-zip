@@ -2390,6 +2390,10 @@ int    memflush                  OF((__GPRO__ ZCONST uch *rawbuf, ulg size));
                                      unsigned size, unsigned *retlen,
                                      ZCONST uch *init, unsigned needlen));
 #endif
+#ifdef __APPLE__
+char  *fnfilterp                 OF((ZCONST char *pfx, ZCONST char *raw,
+	                             uch *space, extent size));
+#endif /* __APPLE__ */
 char  *fnfilter                  OF((ZCONST char *raw, uch *space,
                                      extent size));
 
@@ -2604,10 +2608,10 @@ char    *GetLoadPath     OF((__GPRO));                              /* local */
    int   SetFileSize     OF((FILE *file, zusz_t filesize));         /* local */
 #endif
 #ifndef MTS /* macro in MTS */
-   void  close_outfile   OF((__GPRO));                              /* local */
+   int   close_outfile   OF((__GPRO));                              /* local */
 #endif
 #ifdef SET_SYMLINK_ATTRIBS
-   int  set_symlnk_attribs  OF((__GPRO__ slinkentry *slnk_entry));  /* local */
+   int   set_symlnk_attribs  OF((__GPRO__ slinkentry *slnk_entry)); /* local */
 #endif
 #ifdef SET_DIR_ATTRIB
    int   defer_dir_attribs  OF((__GPRO__ direntry **pd));           /* local */
@@ -2730,6 +2734,11 @@ char    *GetLoadPath     OF((__GPRO));                              /* local */
 #define FnFilter2(fname) \
         fnfilter((fname), slide + (extent)((WSIZE>>1) + (WSIZE>>2)),\
                  (extent)(WSIZE>>2))
+#ifdef __APPLE__
+#define FnFilterP(fname) \
+        fnfilterp(uO.exdir, (fname) + G.rootlen + 1, \
+                  slide + (extent)(WSIZE>>1), (extent)(WSIZE>>2))
+#endif /* __APPLE__ */
 
 #ifndef FUNZIP   /* used only in inflate.c */
 #  define MESSAGE(str,len,flag)  (*G.message)((zvoid *)&G,(str),(len),(flag))

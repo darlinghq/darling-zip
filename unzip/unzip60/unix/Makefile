@@ -48,7 +48,7 @@ AS = as
 LOC = $(D_USE_BZ2) $(LOCAL_UNZIP)
 AF = $(LOC)
 CFLAGS = -O
-CF_NOOPT = -I. -I$(IZ_BZIP2) -DUNIX $(LOC)
+CF_NOOPT = -I$(SRCDIR) -I$(IZ_BZIP2) -DUNIX $(LOC)
 CF = $(CFLAGS) $(CF_NOOPT)
 LFLAGS1 =
 LF = -o unzip$E $(LFLAGS1)
@@ -63,6 +63,7 @@ FL = -o funzip$E $(LFLAGS1)
 FL2 = $(LF2)
 
 # general-purpose stuff
+SRCDIR ?= .
 #CP = cp
 CP = ln
 LN = ln
@@ -75,7 +76,7 @@ E =
 O = .o
 M = unix
 SHELL = /bin/sh
-MAKEF = -f unix/Makefile
+MAKEF = -f $(SRCDIR)/unix/Makefile
 
 # Version info for unix/unix.c
 HOST_VERSINFO=-DIZ_CC_NAME='\"\$$(CC) \"' -DIZ_OS_NAME='\"`uname -a`\"'
@@ -231,13 +232,13 @@ generic_msg:
 # yes, we should be able to use the $O macro to combine these two, but it
 # fails on some brain-damaged makes (e.g., AIX's)...no big deal
 .c.o:
-	$(CC) -c $(CF) $*.c
+	$(CC) -c $(CF) $<
 
 .c.obj:
-	$(CC) -c $(CF) $*.c
+	$(CC) -c $(CF) $<
 
 .c.pic.o:
-	$(CC) -c $(CF) -o $@ $*.c
+	$(CC) -c $(CF) -o $@ $<
 
 # this doesn't work...directories are always a pain with implicit rules
 #.1.txt:		man/$<
@@ -326,51 +327,51 @@ zipinfo$O:	zipinfo.c $(UNZIP_H)
 
 # unzipsfx compilation section
 unzipsfx$O:	unzip.c $(UNZIP_H) crypt.h unzvers.h consts.h
-	$(CC) -c $(CF) -DSFX -o $@ unzip.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/unzip.c
 
 crc32_$O:	crc32.c $(UNZIP_H) zip.h crc32.h
-	$(CC) -c $(CF) -DSFX -o $@ crc32.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/crc32.c
 
 crypt_$O:	crypt.c $(UNZIP_H) zip.h crypt.h crc32.h ttyio.h
-	$(CC) -c $(CF) -DSFX -o $@ crypt.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/crypt.c
 
 extract_$O:	extract.c $(UNZIP_H) crc32.h crypt.h
-	$(CC) -c $(CF) -DSFX -o $@ extract.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/extract.c
 
 fileio_$O:	fileio.c $(UNZIP_H) crc32.h crypt.h ttyio.h ebcdic.h
-	$(CC) -c $(CF) -DSFX -o $@ fileio.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/fileio.c
 
 globals_$O:	globals.c $(UNZIP_H)
-	$(CC) -c $(CF) -DSFX -o $@ globals.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/globals.c
 
 inflate_$O:	inflate.c inflate.h $(UNZIP_H) crypt.h
-	$(CC) -c $(CF) -DSFX -o $@ inflate.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/inflate.c
 
 match_$O:	match.c $(UNZIP_H)
-	$(CC) -c $(CF) -DSFX -o $@ match.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/match.c
 
 process_$O:	process.c $(UNZIP_H) crc32.h
-	$(CC) -c $(CF) -DSFX -o $@ process.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/process.c
 
 ttyio_$O:	ttyio.c $(UNZIP_H) zip.h crypt.h ttyio.h
-	$(CC) -c $(CF) -DSFX -o $@ ttyio.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/ttyio.c
 
 ubz2err_$O:	ubz2err.c $(UNZIP_H)
-	$(CC) -c $(CF) -DSFX -o $@ ubz2err.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/ubz2err.c
 
 
 # funzip compilation section
 cryptf$O:	crypt.c $(UNZIP_H) zip.h crypt.h crc32.h ttyio.h
-	$(CC) -c $(CF) -DFUNZIP -o $@ crypt.c
+	$(CC) -c $(CF) -DFUNZIP -o $@ $(SRCDIR)/crypt.c
 
 globalsf$O:	globals.c $(UNZIP_H)
-	$(CC) -c $(CF) -DFUNZIP -o $@ globals.c
+	$(CC) -c $(CF) -DFUNZIP -o $@ $(SRCDIR)/globals.c
 
 inflatef$O:	inflate.c inflate.h $(UNZIP_H) crypt.h
-	$(CC) -c $(CF) -DFUNZIP -o $@ inflate.c
+	$(CC) -c $(CF) -DFUNZIP -o $@ $(SRCDIR)/inflate.c
 
 ttyiof$O:	ttyio.c $(UNZIP_H) zip.h crypt.h ttyio.h
-	$(CC) -c $(CF) -DFUNZIP -o $@ ttyio.c
+	$(CC) -c $(CF) -DFUNZIP -o $@ $(SRCDIR)/ttyio.c
 
 
 # optional assembler replacements
@@ -400,19 +401,19 @@ msdos_$O:	msdos/msdos.c $(UNZIP_H)			# DOS unzipsfx
 #	$(CC) -c $(CF) os2/os2.c
 
 unix$O:		unix/unix.c $(UNZIP_H) unzvers.h		# Unix only
-	$(CC) -c $(CF) unix/unix.c
+	$(CC) -c $(CF) $(SRCDIR)/unix/unix.c
 
 unix_$O:	unix/unix.c $(UNZIP_H)				# Unix unzipsfx
-	$(CC) -c $(CF) -DSFX -o $@ unix/unix.c
+	$(CC) -c $(CF) -DSFX -o $@ $(SRCDIR)/unix/unix.c
 
 unix.pic.o:	unix/unix.c $(UNZIP_H) unzvers.h		# Unix shlib
-	$(CC) -c $(CF) -o $@ unix/unix.c
+	$(CC) -c $(CF) -o $@ $(SRCDIR)/unix/unix.c
 
 
 unix_make:
 #	@echo\
 # '(Ignore any errors from `make'"' due to the following command; it's harmless.)"
-	-@2>&1 $(LN) unix/Makefile . > /dev/null || echo > /dev/null
+	-@2>&1 $(LN) -s $(SRCDIR)/unix/Makefile . > /dev/null || echo > /dev/null
 
 # this really only works for Unix targets, unless E and O specified on cmd line
 clean:
@@ -450,15 +451,15 @@ svr4package:	unzips
 install:	$(MANS)
 	-$(INSTALL_D) $(BINDIR)
 	$(INSTALL_PROGRAM) $(UNZIPS) $(BINDIR)
-	$(INSTALL) unix/zipgrep $(BINDIR)
+	$(INSTALL) $(SRCDIR)/unix/zipgrep $(BINDIR)
 	$(RM) $(BINDIR)/zipinfo$E
 	$(LN) $(BINDIR)/unzip$E $(BINDIR)/zipinfo$E
 	-$(INSTALL_D) $(MANDIR)
-	$(INSTALL) man/funzip.1 $(MANDIR)/funzip.$(manext)
-	$(INSTALL) man/unzip.1 $(MANDIR)/unzip.$(manext)
-	$(INSTALL) man/unzipsfx.1 $(MANDIR)/unzipsfx.$(manext)
-	$(INSTALL) man/zipgrep.1 $(MANDIR)/zipgrep.$(manext)
-	$(INSTALL) man/zipinfo.1 $(MANDIR)/zipinfo.$(manext)
+	$(INSTALL) $(SRCDIR)/man/funzip.1 $(MANDIR)/funzip.$(manext)
+	$(INSTALL) $(SRCDIR)/man/unzip.1 $(MANDIR)/unzip.$(manext)
+	$(INSTALL) $(SRCDIR)/man/unzipsfx.1 $(MANDIR)/unzipsfx.$(manext)
+	$(INSTALL) $(SRCDIR)/man/zipgrep.1 $(MANDIR)/zipgrep.$(manext)
+	$(INSTALL) $(SRCDIR)/man/zipinfo.1 $(MANDIR)/zipinfo.$(manext)
 	$(CHMOD) $(BINPERMS) $(INSTALLEDBIN)
 	$(CHMOD) $(MANPERMS) $(INSTALLEDMAN)
 
@@ -1024,3 +1025,5 @@ wombat:		unix_make
 	@echo
 	@echo  '	Ha ha!  Just kidding.'
 	@echo
+
+VPATH = $(SRCDIR)

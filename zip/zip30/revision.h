@@ -44,7 +44,11 @@
 /* lines in the array definitions below !!      */
 extern ZCONST char *copyright[1];
 extern ZCONST char * far swlicense[50];
+#ifdef __APPLE__
+extern ZCONST char * far versinfolines[3];
+#else
 extern ZCONST char * far versinfolines[7];
+#endif
 extern ZCONST char * far cryptnote[7];
 
 #else /* DEFCPYRT */
@@ -58,12 +62,17 @@ ZCONST char *copyright[] = {
 };
 
 ZCONST char * far versinfolines[] = {
+#ifdef __APPLE__
+"This is %s %s (%s), by Info-ZIP, with modifications by Apple Inc.",
+"Please report bugs to Apple.",
+#else
 "This is %s %s (%s), by Info-ZIP.",
 "Currently maintained by E. Gordon.  Please send bug reports to",
 "the authors using the web page at www.info-zip.org; see README for details.",
 "",
 "Latest sources and executables are at ftp://ftp.info-zip.org/pub/infozip,",
 "as of above date; see http://www.info-zip.org/ for other sites.",
+#endif
 ""
 };
 

@@ -16,8 +16,9 @@ all:
 
 list:   all
 
+SRCDIR ?= .
 #MAKE = make -f unix/Makefile
-MAKEF = -f unix/Makefile
+MAKEF = -f $(SRCDIR)/unix/Makefile
 SHELL = /bin/sh
 LN = ln -s
 
@@ -57,7 +58,7 @@ IZ_OUR_BZIP2_DIR = bzip2
 #   CFLAGS    flags for C compile
 #   LFLAGS1   flags after output file spec, before obj file list
 #   LFLAGS2   flags after obj file list (libraries, etc)
-CFLAGS_NOOPT = -I. -DUNIX $(LOCAL_ZIP)
+CFLAGS_NOOPT = -I$(SRCDIR) -DUNIX $(LOCAL_ZIP)
 CFLAGS = -O2 $(CFLAGS_NOOPT)
 LFLAGS1 =
 LFLAGS2 = -s
@@ -113,11 +114,11 @@ crc_i386.o: crc_i386.S
 	mv _crc_i386.o crc_i386.o
 	rm -f _crc_i386.s
 
-unix.o: unix/unix.c
-	$(CC) -c $(CFLAGS) unix/unix.c
+unix.o: unix.c
+	$(CC) -c $(CFLAGS) $<
 
-unix_.o: unix/unix.c
-	$(CC) -c $(CFLAGS) -DUTIL -o $@ unix/unix.c
+unix_.o: unix.c
+	$(CC) -c $(CFLAGS) -DUTIL -o $@ $<
 
 ZIPS = zip$E zipcloak$E zipnote$E zipsplit$E
 
@@ -134,16 +135,16 @@ zipsplit$E: $(OBJS)
 	$(BIND) -o zipsplit$E $(LFLAGS1) $(OBJS) $(LFLAGS2)
 
 $(ZIPMANUAL): man/zip.1
-	nroff -man man/zip.1 | col -bx | uniq > $(ZIPMANUAL)
+	nroff -man $(SRCDIR)/man/zip.1 | col -bx | uniq > $(ZIPMANUAL)
 
 $(ZIPMANUALcloak): man/zipcloak.1
-	nroff -man man/zipcloak.1 | col -bx | uniq > $(ZIPMANUALcloak)
+	nroff -man $(SRCDIR)/man/zipcloak.1 | col -bx | uniq > $(ZIPMANUALcloak)
 
 $(ZIPMANUALnote): man/zipnote.1
-	nroff -man man/zipnote.1 | col -bx | uniq > $(ZIPMANUALnote)
+	nroff -man $(SRCDIR)/man/zipnote.1 | col -bx | uniq > $(ZIPMANUALnote)
 
 $(ZIPMANUALsplit): man/zipsplit.1
-	nroff -man man/zipsplit.1 | col -bx | uniq > $(ZIPMANUALsplit)
+	nroff -man $(SRCDIR)/man/zipsplit.1 | col -bx | uniq > $(ZIPMANUALsplit)
 
 
 # bzip2 object library
@@ -161,13 +162,13 @@ install:        $(ZIPS)
 	$(INSTALL_PROGRAM) $(ZIPS) $(BINDIR)
 	-cd $(BINDIR); $(CHMOD) $(BINFLAGS) $(ZIPS)
 	-$(INSTALL_D) $(MANDIR)
-	$(INSTALL_PROGRAM) man/zip.1 $(MANDIR)/zip.$(MANEXT)
+	$(INSTALL_PROGRAM) $(SRCDIR)/man/zip.1 $(MANDIR)/zip.$(MANEXT)
 	$(CHMOD) $(MANFLAGS) $(MANDIR)/zip.$(MANEXT)
-	$(INSTALL_PROGRAM) man/zipcloak.1 $(MANDIR)/zipcloak.$(MANEXT)
+	$(INSTALL_PROGRAM) $(SRCDIR)/man/zipcloak.1 $(MANDIR)/zipcloak.$(MANEXT)
 	$(CHMOD) $(MANFLAGS) $(MANDIR)/zipcloak.$(MANEXT)
-	$(INSTALL_PROGRAM) man/zipnote.1 $(MANDIR)/zipnote.$(MANEXT)
+	$(INSTALL_PROGRAM) $(SRCDIR)/man/zipnote.1 $(MANDIR)/zipnote.$(MANEXT)
 	$(CHMOD) $(MANFLAGS) $(MANDIR)/zipnote.$(MANEXT)
-	$(INSTALL_PROGRAM) man/zipsplit.1 $(MANDIR)/zipsplit.$(MANEXT)
+	$(INSTALL_PROGRAM) $(SRCDIR)/man/zipsplit.1 $(MANDIR)/zipsplit.$(MANEXT)
 	$(CHMOD) $(MANFLAGS) $(MANDIR)/zipsplit.$(MANEXT)
 
 uninstall:
@@ -177,7 +178,7 @@ uninstall:
 
 
 flags:  unix/configure
-	sh unix/configure "${CC}" "${CFLAGS_NOOPT}" "${IZ_BZIP2}"
+	sh $(SRCDIR)/unix/configure "${CC}" "${CFLAGS_NOOPT}" "${IZ_BZIP2}"
 
 # These symbols, when #defined using -D have these effects on compilation:
 # ZMEM                  - includes C language versions of memset(), memcpy(),
@@ -232,7 +233,7 @@ cygwin:
 # LynxOS
 lynx:
 	$(MAKE) $(MAKEF) generic CC=gcc CPP="gcc -E" CFLAGS="$(CFLAGS) \
-	 -DNO_UNDERLINE -DLynx -DLYNX LFLAGS2="$LFLAGS2 -lc_p"
+	 -DNO_UNDERLINE -DLynx -DLYNX" LFLAGS2="$LFLAGS2 -lc_p"
 
 # MINIX 1.5.10 with Bruce Evans 386 patches and gcc/GNU make
 minix:
@@ -327,3 +328,5 @@ clean_bzip2 :
 clean_exe :
 	rm -f $(ZIPS)
 #
+
+VPATH = $(SRCDIR) $(SRCDIR)/unix
