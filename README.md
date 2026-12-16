@@ -12,6 +12,9 @@ the two per-tool `CMakeLists.txt`, `README.md`, `.gitignore` and the checked-in
 generated executables are Darling's own; Apple's README is kept next to this one
 as `README.apple`.
 
+`zip-33` (2026-06-15) is Apple's newest release; the repository has not been updated
+since.
+
 Apple's `zip-29` and later add the "beneath" extraction confinement, which uses
 `O_RESOLVE_BENEATH`, `O_SEARCH`, `AT_RESOLVE_BENEATH`, `AT_SYMLINK_NOFOLLOW_ANY`
 and `ENOTCAPABLE`.  The guest headers do not define those yet, so building this
