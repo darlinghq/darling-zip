@@ -638,7 +638,11 @@ int mapname(__G__ renamed)
         if (G.created_dir) {
             if (QCOND2) {
                 Info(slide, 0, ((char *)slide, "   creating: %s\n",
+#ifdef __APPLE__
+                  FnFilterP(G.filename)));
+#else
                   FnFilter1(G.filename)));
+#endif /* __APPLE__ */
             }
 #ifndef NO_CHMOD
             /* Filter out security-relevant attributes bits. */
@@ -753,20 +757,160 @@ int mapname(__G__ renamed)
 static int
 mkdir_qtn(int zipfd, const char *path, int mode)
 {
+#ifdef __APPLE__
+    /*
+     * This is called by checkdir() to:
+     *
+     * - Create the extraction directory if it does not already exist (its
+     *   parent must exist, we will not create it recursively, though we could
+     *   easily do so if we wanted to).  In this case, G.rootpath is null and
+     *   path is an absolute path to the extraction directory.
+     *
+     * - Create any other directory within the extraction directory prior to
+     *   extracting a file or link.  In this case, G.rootpath is an absolute
+     *   path and a strict prefix of path (i.e. path is identical with
+     *   G.rootpath up to G.rootlen and path[G.rootlen] == '/').
+     *
+     * There is no O_RESOLVE_BENEATH equivalent for mkdir(), so we start by
+     * identifying the parent directory, then open it relative to the root
+     * using O_RESOLVE_BENEATH, then create the target directory within its
+     * parent.
+     */
+    char *sep;
+    int dd = -1, pd = -1, r = -1, serrno = 0;
+    if (G.rootpath == NULL) {
+        /* extraction directory */
+        Trace((stderr, "mkdir(\"%s\")\n", path));
+        r = mkdir(path, mode);
+        if (r != 0)
+            serrno = errno;
+        if ((r == 0 || serrno == EEXIST) && G.qf != NULL) {
+            if (qtn_file_apply_to_path(G.qf, path) != 0) {
+                if (serrno != EEXIST) {
+                    serrno = errno;
+                    (void)rmdir(path);
+                }
+                r = -1;
+            }
+        }
+    } else {
+        // assert(strncmp(path, G.rootpath, G.rootlen) == 0);
+        // assert(path[G.rootlen] == '/');
+        if ((sep = strrchr(path + G.rootlen + 1, '/')) == NULL) {
+            /* direct child of extraction directory */
+            Trace((stderr, "mkdirat(\"%s\", \"%s\")\n",
+              G.rootpath, path + G.rootlen + 1));
+            r = mkdirat(G.rootdir, path + G.rootlen + 1, mode);
+            if (r != 0)
+                serrno = errno;
+            if ((r == 0 || serrno == EEXIST) && G.qf != NULL) {
+                dd = openat(G.rootdir, path + G.rootlen + 1,
+                  O_DIRECTORY | O_SEARCH | O_RESOLVE_BENEATH);
+                if (dd < 0 || qtn_file_apply_to_fd(G.qf, dd) != 0) {
+                    if (serrno != EEXIST) {
+                        serrno = errno;
+                        (void)unlinkat(G.rootdir, path + G.rootlen + 1,
+                            AT_REMOVEDIR | AT_RESOLVE_BENEATH);
+                    }
+                    r = -1;
+                }
+                if (dd >= 0)
+                    close(dd);
+            }
+        } else {
+            /* indirect descendant of extraction directory */
+            *sep = '\0';
+            Trace((stderr, "openat(\"%s\", \"%s\")\n",
+              G.rootpath, path + G.rootlen + 1));
+            pd = openat(G.rootdir, path + G.rootlen + 1,
+              O_DIRECTORY | O_SEARCH | O_RESOLVE_BENEATH);
+            *sep = '/';
+            if (pd < 0)
+                return pd;
+            Trace((stderr, "mkdirat(\"%.*s\", \"%s\")\n",
+              (int)(sep - path), path, sep + 1));
+            r = mkdirat(pd, sep + 1, mode);
+            if (r != 0)
+                serrno = errno;
+            if ((r == 0 || serrno == EEXIST) && G.qf != NULL) {
+                dd = openat(pd, sep + 1,
+                  O_DIRECTORY | O_SEARCH | O_RESOLVE_BENEATH);
+                if (dd < 0 || qtn_file_apply_to_fd(G.qf, dd) != 0) {
+                    if (serrno != EEXIST) {
+                        serrno = errno;
+                        (void)unlinkat(pd, sep + 1,
+                          AT_REMOVEDIR | AT_RESOLVE_BENEATH);
+                    }
+                    r = -1;
+                }
+                if (dd >= 0)
+                    close(dd);
+            }
+            close(pd);
+        }
+    }
+    if (r != 0 && serrno != EEXIST)
+        errno = serrno;
+#else
     int r = mkdir(path, mode);
+#endif /* __APPLE__ */
 
     if (r != 0 && errno != EEXIST)
         return r;
-
-    qtn_file_t qf = qtn_file_alloc();
-    if (qf != NULL) {
-        if (qtn_file_init_with_fd(qf, zipfd) == 0) {
-            (void)qtn_file_apply_to_path(qf, path);
-        }
-        qtn_file_free(qf);
-    }
+    return 0;
 }
 
+#ifdef __APPLE__
+/*
+ * This function is called by the extractor to ensure the existence of
+ * containing directories before extracting each file.  It has multiple
+ * modes of operation selected by a portion of the flag parameter.  ROOT
+ * mode is called directly from the extractor; the other modes are called
+ * indirectly via mapname().
+ *
+ * ROOT
+ *
+ * This mode is called prior to extraction if uO.exdir is non-null (which
+ * is always the case in Apple code, because we initialize it to "." if
+ * the user did not specify an extraction directory).  It checks if the
+ * extraction directory exists, creates it if it does not, and stores the
+ * path in G.rootpath and its length in G.rootlen.  In Apple code, it
+ * stores the resolved real path instead of the original value and does
+ * not append a path separator.
+ *
+ * INIT
+ *
+ * The argument is the full path of the file being extracted, used only to
+ * compute the amount of memory needed.  Allocates G.buildpath with enough
+ * space for the root path, a path separator, and the provided file name,
+ * and initializes it with a copy of G.rootpath.  In Apple code, the root
+ * path does not include a trailing path separator, but one will be added
+ * later, so we make sure to allocate space for it.
+ *
+ * APPEND_DIR
+ *
+ * The argument is a single path component from the path of the file being
+ * extracted.  Appends the component to G.buildpath (preceded by a path
+ * separator in Apple code), check if the resulting path exists, and
+ * creates it if it does not.  In Apple code, if the directory does exist,
+ * we check that it isn't a symlink that points outside the extraction
+ * directory.
+ *
+ * APPEND_NAME
+ *
+ * Like APPEND_DIR, but for the final component of the name of each file.
+ * Does not check for existence.
+ *
+ * GETPATH
+ *
+ * The argument points to a buffer.  Copies G.buildpath to the specified
+ * location and cleans up in preparation for the next file.
+ *
+ * END
+ *
+ * Called to release resources after all files have been processed.
+ */
+#endif /* __APPLE__ */
 int checkdir(__G__ pathcomp, flag)
     __GDEF
     char *pathcomp;
@@ -805,6 +949,9 @@ int checkdir(__G__ pathcomp, flag)
 #endif
 
         Trace((stderr, "appending dir segment [%s]\n", FnFilter1(pathcomp)));
+#ifdef __APPLE__
+        *G.end++ = '/';
+#endif /* __APPLE__ */
         while ((*G.end = *pathcomp++) != '\0')
             ++G.end;
 #ifdef SHORT_NAMES   /* path components restricted to 14 chars, typically */
@@ -820,7 +967,12 @@ int checkdir(__G__ pathcomp, flag)
         /* next check: need to append '/', at least one-char name, '\0' */
         if ((G.end-G.buildpath) > FILNAMSIZ-3)
             too_long = TRUE;                    /* check if extracting dir? */
+#if defined(__APPLE__) && defined(AT_RESOLVE_BENEATH)
+        if (fstatat(G.rootdir, G.buildpath + G.rootlen + 1, &G.statbuf,
+          AT_RESOLVE_BENEATH | AT_SYMLINK_NOFOLLOW) != 0) { /* path doesn't exist */
+#else
         if (SSTAT(G.buildpath, &G.statbuf)) {   /* path doesn't exist */
+#endif /* __APPLE__ && AT_RESOLVE_BENEATH */
             if (!G.create_dirs) { /* told not to create (freshening) */
                 free(G.buildpath);
                 return MPN_INF_SKIP;    /* path doesn't exist: nothing to do */
@@ -846,6 +998,11 @@ int checkdir(__G__ pathcomp, flag)
                 return MPN_ERR_SKIP;
             }
             G.created_dir = TRUE;
+#ifdef __APPLE__
+        } else if (S_ISLNK(G.statbuf.st_mode)) {
+            /* This is link is either dead or points outside the extraction
+             * root.  We will deal with it later. */
+#endif /* __APPLE__ */
         } else if (!S_ISDIR(G.statbuf.st_mode)) {
             Info(slide, 1, ((char *)slide,
               "checkdir error:  %s exists but is not directory\n\
@@ -862,7 +1019,9 @@ int checkdir(__G__ pathcomp, flag)
             /* no room for filenames:  fatal */
             return MPN_ERR_TOOLONG;
         }
+#ifndef __APPLE__
         *G.end++ = '/';
+#endif /* __APPLE__ */
         *G.end = '\0';
         Trace((stderr, "buildpath now = [%s]\n", FnFilter1(G.buildpath)));
         return MPN_OK;
@@ -894,6 +1053,9 @@ int checkdir(__G__ pathcomp, flag)
 #endif
 
         Trace((stderr, "appending filename [%s]\n", FnFilter1(pathcomp)));
+#ifdef __APPLE__
+	*G.end++ = '/';
+#endif /* __APPLE__ */
         while ((*G.end = *pathcomp++) != '\0') {
             ++G.end;
 #ifdef SHORT_NAMES  /* truncate name at 14 characters, typically */
@@ -927,6 +1089,8 @@ int checkdir(__G__ pathcomp, flag)
 #ifdef ACORN_FTYPE_NFS
         if ((G.buildpath = (char *)malloc(strlen(G.filename)+G.rootlen+
                                           (uO.acorn_nfs_ext ? 5 : 1)))
+#elif __APPLE__
+        if ((G.buildpath = (char *)malloc(strlen(G.filename)+G.rootlen+2))
 #else
         if ((G.buildpath = (char *)malloc(strlen(G.filename)+G.rootlen+1))
 #endif
@@ -994,6 +1158,21 @@ int checkdir(__G__ pathcomp, flag)
                     return MPN_ERR_SKIP;
                 }
             }
+#ifdef __APPLE__
+            G.rootpath = realpath(tmproot, NULL);
+            free(tmproot);
+            if (G.rootpath == NULL) {
+                G.rootlen = 0;
+                return MPN_ERR_SKIP;
+            }
+            G.rootlen = strlen(G.rootpath);
+            if ((G.rootdir = open(G.rootpath, O_DIRECTORY | O_SEARCH)) < 0) {
+                free(G.rootpath);
+                G.rootpath = NULL;
+                G.rootlen = 0;
+                return MPN_ERR_SKIP;
+            }
+#else /* !__APPLE__ */
             tmproot[G.rootlen++] = '/';
             tmproot[G.rootlen] = '\0';
             if ((G.rootpath = (char *)realloc(tmproot, G.rootlen+1)) == NULL) {
@@ -1001,6 +1180,7 @@ int checkdir(__G__ pathcomp, flag)
                 G.rootlen = 0;
                 return MPN_NOMEM;
             }
+#endif /* !__APPLE__ */
             Trace((stderr, "rootpath now = [%s]\n", FnFilter1(G.rootpath)));
         }
         return MPN_OK;
@@ -1016,6 +1196,12 @@ int checkdir(__G__ pathcomp, flag)
         if (G.rootlen > 0) {
             free(G.rootpath);
             G.rootlen = 0;
+#ifdef __APPLE__
+            if (G.rootdir >= 0) {
+                close(G.rootdir);
+                G.rootdir = -1;
+            }
+#endif /* __APPLE__ */
         }
         return MPN_OK;
     }
@@ -1118,7 +1304,7 @@ static int get_extattribs(__G__ pzt, z_uidgid)
 /* Function close_outfile() */
 /****************************/
 
-void close_outfile(__G)    /* GRR: change to return PK-style warning level */
+int close_outfile(__G)
     __GDEF
 {
     union {
@@ -1161,7 +1347,7 @@ void close_outfile(__G)    /* GRR: change to return PK-style warning level */
               "warning:  symbolic link (%s) failed: mem alloc overflow\n",
               FnFilter1(G.filename)));
             fclose(G.outfile);
-            return;
+            return PK_WARN;
         }
 
         if ((slnk_entry = (slinkentry *)malloc(slnk_entrysize)) == NULL) {
@@ -1169,7 +1355,7 @@ void close_outfile(__G)    /* GRR: change to return PK-style warning level */
               "warning:  symbolic link (%s) failed: no mem\n",
               FnFilter1(G.filename)));
             fclose(G.outfile);
-            return;
+            return PK_WARN;
         }
         slnk_entry->next = NULL;
         slnk_entry->targetlen = ucsize;
@@ -1194,7 +1380,7 @@ void close_outfile(__G)    /* GRR: change to return PK-style warning level */
               FnFilter1(G.filename)));
             free(slnk_entry);
             fclose(G.outfile);
-            return;
+            return PK_WARN;
         }
         fclose(G.outfile);                  /* close "link" file for good... */
         slnk_entry->target[ucsize] = '\0';
@@ -1207,7 +1393,7 @@ void close_outfile(__G)    /* GRR: change to return PK-style warning level */
         else
             G.slink_head = slnk_entry;
         G.slink_last = slnk_entry;
-        return;
+        return PK_COOL;
     }
 #endif /* SYMLINKS */
 
@@ -1257,14 +1443,6 @@ void close_outfile(__G)    /* GRR: change to return PK-style warning level */
 
     if (fchmod(fileno(G.outfile), filtattr(__G__ G.pInfo->file_attr)))
         perror("fchmod (file attributes) error");
-
-    qtn_file_t qf = qtn_file_alloc();
-    if (qf != NULL) {
-        if (qtn_file_init_with_fd(qf, G.zipfd) == 0) {
-            (void)qtn_file_apply_to_fd(qf, fileno(G.outfile));
-        }
-        qtn_file_free(qf);
-    }
 
     fclose(G.outfile);
 #endif /* !NO_FCHOWN && !NO_FCHMOD */
