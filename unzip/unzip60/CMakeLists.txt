@@ -17,6 +17,11 @@ add_definitions(
 	-Wno-format-extra-args
 )
 
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT CMAKE_C_COMPILER_VERSION VERSION_LESS "15")
+	# K&R definitions in this vendored pre-ANSI code are valid in the C dialect it is built with
+	add_definitions(-Wno-deprecated-non-prototype)
+endif()
+
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -U_POSIX_C_SOURCE -D__DARWIN_UNIX03 -nostdinc -fblocks -fPIC -ggdb -O0")
 
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
